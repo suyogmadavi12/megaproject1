@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Details for {{ block_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .chart-container { position: relative; height: 300px; width: 100%; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid mt-4">
+        <h1 class="mb-4">Beneficiary Details for: <strong>{{ block_name }}</strong></h1>
+        <a href="/" class="btn btn-secondary mb-3">← Back to Dashboard Summary</a>
+
+        <!-- Analytical Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card text-white bg-primary mb-3">
+                    <div class="card-header">Total Projects in this View</div>
+                    <div class="card-body"><h2 class="card-title">{{ total_count }}</h2></div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card text-white bg-danger mb-3">
+                    <div class="card-header">Projects Delayed (> 1 Year)</div>
+                    <div class="card-body"><h2 class="card-title">{{ delayed_count }}</h2></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Naye Charts cha Section -->
+        <div class="row mb-4">
+            <!-- RHE Workload Chart -->
+            <div class="col-lg-8">
+                <div class="card h-100">
+                    <div class="card-header">RHE Workload Distribution</div>
+                    <div class="card-body chart-container">
+                         <canvas id="rheWorkloadChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <!-- Project Status Chart -->
+            <div class="col-lg-4">
+                 <div class="card h-100">
+                    <div class="card-header">Project Status (On-Time vs Delayed)</div>
+                    <div class="card-body chart-container">
+                        <canvas id="projectStatusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search Form -->
+        <div class="card card-body mb-4">
+            <form method="GET" action="">
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-5"><input type="text" class="form-control" name="rhe_query" placeholder="Filter by RHE Name..." value="{{ rhe_query or '' }}"></div>
+                    <div class="col-md-5"><input type="text" class="form-control" name="beneficiary_query" placeholder="Filter by Beneficiary Name..." value="{{ beneficiary_query or '' }}"></div>
+                    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100" type="submit">Search</button></div>
+                </div>
+            </form>
+        </div>
+        
+        <h3 class="mt-5">Full Beneficiary List</h3>
+        <p class="text-muted">(Delayed projects are highlighted in red)</p>
+        
+        <!-- Full Beneficiary Table -->
+        <div class="table-responsive">
+            <table class="table table-bordered table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Reg_no</th>
+                        <th>Beneficiary Name</th>
+                        <th>Amount Released</th> <!-- Ek chhota sa sudhar -->
+                        <th>Installment</th>
+                        <th>Credit Date</th>
+                        <th>End Date</th>
+                        <th>Month</th>
+                        <th>RHE NAME</th>
+                        <th>Panchayat</th>
+                        <th>Village Name</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- ================== YEH HISSA THEEK KELA AHE ================== -->
+                    {% for item in beneficiaries %}
+                        <!-- Aapan if condition la 'tr' tag madhye takle ahe -->
+                        <tr class="{% if item in delayed_projects %}table-danger{% endif %}">
+                            <td>{{ item.reg_no }}</td>
+                            <td>{{ item.beneficiary_name }}</td>
+                            <td>{{ item.amount_released }}</td>
+                            <td>{{ item.installment }}</td>
+                            <!-- Credit Date la bold fakt delayed project sathi karu -->
+                            <td>
+                                {% if item in delayed_projects %}
+                                    <strong>{{ item.credit_date.split(' ')[0] if item.credit_date }}</strong>
+                                {% else %}
+                                    {{ item.credit_date.split(' ')[0] if item.credit_date }}
+                                {% endif %}
+                            </td>
+                            <td>{{ item.end_date.split(' ')[0] if item.end_date }}</td>
+                            <td>{{ item.month }}</td>
+                            <td>{{ item.rhe_name }}</td>
+                            <td>{{ item.panchayat }}</td>
+                            <td>{{ item.village_name }}</td>
+                        </tr>
+                    {% endfor %}
+                    <!-- ============================================================= -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- JavaScript Section (Jasa ahe tasa) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+    <script>
+        Chart.register(ChartDataLabels);
+
+        // RHE Workload Chart
+        const rheCtx = document.getElementById('rheWorkloadChart');
+        new Chart(rheCtx, {
+            type: 'bar',
+            data: {
+                labels: {{ rhe_chart_labels | safe }},
+                datasets: [{
+                    label: 'No. of Projects',
+                    data: {{ rhe_chart_data | safe }},
+                    backgroundColor: 'rgba(75, 192, 192, 0.7)'
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+
+        // Project Status Chart (Doughnut)
+        const statusCtx = document.getElementById('projectStatusChart');
+        new Chart(statusCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['On-Time', 'Delayed'],
+                datasets: [{
+                    data: {{ status_chart_data | safe }},
+                    backgroundColor: ['rgba(54, 162, 235, 0.7)', 'rgba(255, 99, 132, 0.7)']
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    datalabels: {
+                        formatter: (value) => value,
+                        color: '#fff',
+                        font: { weight: 'bold' }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>```
